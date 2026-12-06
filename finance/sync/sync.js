@@ -1,0 +1,68 @@
+'use strict';
+// npm run sync [-- --months 6] [-- --show]
+// Reads transactions (read-only) from every saved account and writes one file to upload to the app.
+const fs = require('node:fs');
+const path = require('node:path');
+const { ask } = require('./prompt');
+const { readVault } = require('./crypto');
+const { scraperResultToImport, buildImportFile } = require('./normalize');
+
+const VAULT = path.join(__dirname, 'credentials.enc');
+const STATE = path.join(__dirname, 'out', 'state.json');
+const OUT = path.join(__dirname, 'out');
+
+const arg = (name, def) => { const i = process.argv.indexOf('--' + name); return i < 0 ? def : (process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true); };
+
+async function main() {
+  if (!fs.existsSync(VAULT)) { console.error('אין פרטי התחברות. הריצו קודם: npm run setup'); process.exit(1); }
+  let createScraper;
+  try { ({ createScraper } = require('israeli-bank-scrapers')); }
+  catch { console.error('הספרייה לא מותקנת. הריצו: npm install'); process.exit(1); }
+
+  const vault = readVault(VAULT, await ask('סיסמת־אב: ', { hidden: true }));
+  fs.mkdirSync(OUT, { recursive: true });
+  const state = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, 'utf8')) : {};
+  const months = +arg('months', 6);
+  const show = !!arg('show', false);
+
+  const parts = [];
+  const failures = [];
+  for (const acc of vault.accounts) {
+    const key = acc.provider + ':' + acc.label;
+    // overlap the last sync by 10 days so late-posted rows are caught; the app drops duplicates
+    const start = state[key] ? new Date(Date.parse(state[key]) - 10 * 864e5) : new Date(new Date().setMonth(new Date().getMonth() - months));
+    process.stdout.write(`• ${acc.label}: מושך מ־${start.toLocaleDateString('he-IL')}... `);
+    const scraper = createScraper({
+      companyId: acc.provider,
+      startDate: start,
+      combineInstallments: false,
+      showBrowser: show,
+      futureMonthsToScrape: 1,
+      defaultTimeout: 60000,
+      verbose: false,
+    });
+    try {
+      const res = await scraper.scrape(acc.credentials);
+      if (!res.success) throw new Error(`${res.errorType || ''} ${res.errorMessage || ''}`.trim());
+      const p = scraperResultToImport(acc.provider, res);
+      parts.push(p);
+      state[key] = new Date().toISOString();
+      console.log(`${p.transactions.length} תנועות ✓`);
+    } catch (e) {
+      failures.push(acc.label);
+      console.log('נכשל: ' + e.message);
+      if (/CHANGE_PASSWORD/.test(e.message)) console.log('  האתר מבקש להחליף סיסמה. החליפו אותה באתר, ואז הריצו: npm run setup');
+      if (/TIMEOUT|TWO_FACTOR|OTP/i.test(e.message)) console.log('  נסו שוב עם חלון גלוי, כדי להקליד קוד SMS: npm run sync -- --show');
+    }
+  }
+
+  if (!parts.length) { console.error('\nלא נמשכו נתונים.'); process.exit(1); }
+  const file = path.join(OUT, `finance-${new Date().toISOString().slice(0, 10)}.json`);
+  fs.writeFileSync(file, JSON.stringify(buildImportFile(parts)), { mode: 0o600 });
+  fs.writeFileSync(STATE, JSON.stringify(state, null, 2));
+  console.log(`\nנשמר: ${file}`);
+  console.log('פתחו את האפליקציה ← "ייבוא" ← גררו את הקובץ.');
+  if (failures.length) console.log('לא סונכרנו: ' + failures.join(', '));
+}
+
+main().catch(e => { console.error('שגיאה: ' + e.message); process.exit(1); });

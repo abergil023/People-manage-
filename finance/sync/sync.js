@@ -37,11 +37,13 @@ async function main() {
     // overlap the last sync by 10 days so late-posted rows are caught; the app drops duplicates
     const start = state[key] && !full ? new Date(Date.parse(state[key]) - 10 * 864e5) : new Date(new Date().setMonth(new Date().getMonth() - months));
     process.stdout.write(`• ${acc.label}: מושך מ־${start.toLocaleDateString('he-IL')}... `);
+    if (acc.provider === 'max') process.stdout.write('(אם בחלון של מקס מופיע "אני לא רובוט", סמנו אותו) ');
     const scraper = createScraper({
       companyId: acc.provider,
       startDate: start,
       combineInstallments: false,
-      showBrowser: show,
+      // Max shows an "I'm not a robot" check to hidden browsers, so its window is always visible
+      showBrowser: show || acc.provider === 'max',
       futureMonthsToScrape: 1,
       defaultTimeout: 60000,
       verbose: false,

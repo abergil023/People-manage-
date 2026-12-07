@@ -156,3 +156,18 @@ test('dates and amounts', () => {
   assert.equal(L.parseAmount('(20)'), -20);
   assert.equal(L.addMonths('2026-01', -1), '2025-12');
 });
+
+test('per-card breakdown keeps two Max cards apart; label does not change the id', () => {
+  const base = { source: 'max', date: '2026-11-03', amount: -100, description: 'שופרסל' };
+  const txs = prep([
+    Object.assign({}, base, { accountLabel: 'מקס של שליו', identifier: 1 }),
+    Object.assign({}, base, { accountLabel: 'מקס של רוני', identifier: 2, amount: -40 }),
+    { source: 'isracard', account: '1234', date: '2026-11-04', amount: -10, description: 'וולט' },
+  ]);
+  const s = L.monthSummary(txs, '2026-11');
+  assert.deepEqual(s.byAccount, { 'מקס של שליו': 100, 'מקס של רוני': 40, 'ישראכרט 1234': 10 });
+  assert.equal(s.bySource.max, 140);
+  const a = L.normalizeTx(Object.assign({}, base, { accountLabel: 'x' })), b = L.normalizeTx(base);
+  assert.equal(a.id, b.id);
+  assert.equal(L.accountName({ source: 'mizrahi', account: '99' }), 'מזרחי-טפחות');
+});

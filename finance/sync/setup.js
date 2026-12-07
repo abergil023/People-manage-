@@ -8,9 +8,9 @@ const { writeVault, readVault } = require('./crypto');
 const VAULT = path.join(__dirname, 'credentials.enc');
 
 const PROVIDERS = [
-  { id: 'mizrahi', name: 'מזרחי-טפחות', fields: [['username', 'שם משתמש'], ['password', 'סיסמה', true]] },
-  { id: 'isracard', name: 'ישראכרט', fields: [['id', 'תעודת זהות'], ['card6Digits', '6 הספרות האחרונות של הכרטיס'], ['password', 'סיסמה', true]] },
-  { id: 'max', name: 'מקס', fields: [['username', 'שם משתמש'], ['password', 'סיסמה', true]] },
+  { id: 'mizrahi', name: 'מזרחי-טפחות', labels: ['עו"ש מזרחי משותף'], fields: [['username', 'שם משתמש'], ['password', 'סיסמה', true]] },
+  { id: 'isracard', name: 'ישראכרט', labels: ['ישראכרט של שליו'], fields: [['id', 'תעודת זהות'], ['card6Digits', '6 הספרות האחרונות של הכרטיס'], ['password', 'סיסמה', true]] },
+  { id: 'max', name: 'מקס', labels: ['מקס של שליו', 'מקס של רוני'], fields: [['username', 'שם משתמש'], ['password', 'סיסמה', true]] },
 ];
 
 async function main() {
@@ -37,7 +37,9 @@ async function main() {
     while (await yes(`להוסיף חשבון ${p.name}?`)) {
       const credentials = {};
       for (const [key, label, hidden] of p.fields) credentials[key] = await ask(`  ${label}: `, { hidden: !!hidden });
-      const label = (await ask('  כינוי לחשבון (למשל "ישראכרט של רוני"): ')) || p.name;
+      const taken = vault.accounts.filter(a => a.provider === p.id).length;
+      const suggested = p.labels[taken] || `${p.name} ${taken + 1}`;
+      const label = (await ask(`  כינוי לחשבון (Enter = "${suggested}"): `)) || suggested;
       vault.accounts.push({ provider: p.id, label, credentials });
       console.log('  נשמר.');
     }

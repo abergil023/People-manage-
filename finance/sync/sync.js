@@ -44,7 +44,7 @@ async function main() {
     try {
       const res = await scraper.scrape(acc.credentials);
       if (!res.success) throw new Error(`${res.errorType || ''} ${res.errorMessage || ''}`.trim());
-      const p = scraperResultToImport(acc.provider, res);
+      const p = scraperResultToImport(acc.provider, res, acc.label);
       parts.push(p);
       state[key] = new Date().toISOString();
       console.log(`${p.transactions.length} תנועות ✓`);

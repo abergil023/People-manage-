@@ -174,6 +174,7 @@
     const t = {
       source: String(raw.source || 'manual'),
       account: String(raw.account || ''),
+      accountLabel: String(raw.accountLabel || '').replace(/[<>]/g, '').trim().slice(0, 40),
       date: parseDate(raw.date),
       month: monthOf(parseDate(raw.processedDate || raw.chargeDate || raw.date)),
       amount: round2(parseAmount(raw.amount)),
@@ -333,7 +334,7 @@
   function monthSummary(txs, month) {
     const rows = txs.filter(t => t.month === month && counted(t));
     let income = 0, expense = 0, saving = 0, fixed = 0, variable = 0;
-    const byCat = {}, bySource = {};
+    const byCat = {}, bySource = {}, byAccount = {};
     for (const t of rows) {
       const kind = CAT[t.category].kind;
       if (kind === 'income') { income += t.amount; continue; }
@@ -342,14 +343,23 @@
       if (kind === 'saving') { saving += v; continue; }
       expense += v;
       bySource[t.source] = (bySource[t.source] || 0) + v;
+      const acc = accountName(t);
+      byAccount[acc] = (byAccount[acc] || 0) + v;
       if (kind === 'fixed' || t.recurring) fixed += v; else variable += v;
     }
     const net = income - expense - saving;
     return {
       month, income: round2(income), expense: round2(expense), saving: round2(saving), net: round2(net),
       savingsRate: income > 0 ? (income - expense) / income : null,
-      fixed: round2(fixed), variable: round2(variable), byCat, bySource, count: rows.length,
+      fixed: round2(fixed), variable: round2(variable), byCat, bySource, byAccount, count: rows.length,
     };
+  }
+
+  // display name of the card / account a row came from: the label chosen in setup, else source + last 4 digits
+  function accountName(t) {
+    if (t.accountLabel) return t.accountLabel;
+    const base = SOURCE_LABEL[t.source] || t.source;
+    return t.account && !BANK_SOURCES.has(t.source) ? `${base} ${t.account}` : base;
   }
 
   function months(txs) { return [...new Set(txs.map(t => t.month))].filter(Boolean).sort(); }
@@ -545,7 +555,7 @@
     norm, hash, txId, merchantKey, parseDate, parseAmount, monthOf, addMonths,
     categorize, applyCategories, ruleFromFix, normalizeTx, mergeTransactions,
     rowsToTransactions, rowsToAssets, assetType,
-    monthSummary, months, markRecurring, flowInsights, assetInsights, ils,
+    monthSummary, months, accountName, markRecurring, flowInsights, assetInsights, ils,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
   else root.FinLib = L;

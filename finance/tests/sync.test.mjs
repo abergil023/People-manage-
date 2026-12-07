@@ -30,9 +30,10 @@ test('scraper result → import rows the app accepts', () => {
       ],
     }],
   };
-  const p = scraperResultToImport('max', res);
+  const p = scraperResultToImport('max', res, 'מקס של רוני');
   assert.equal(p.transactions.length, 3);
-  assert.deepEqual(p.balances, [{ source: 'max', account: '5678', balance: 4200, date: '2026-12-01' }]);
+  assert.deepEqual(p.balances, [{ source: 'max', account: '5678', accountLabel: 'מקס של רוני', balance: 4200, date: '2026-12-01' }]);
+  assert.ok(p.transactions.every(t => t.accountLabel === 'מקס של רוני'));
   assert.equal(p.transactions[1].installments, '3/12');
   assert.equal(p.transactions[2].pending, true);
   const file = buildImportFile([p]);
@@ -40,6 +41,7 @@ test('scraper result → import rows the app accepts', () => {
   const merged = L.mergeTransactions([], file.transactions).merged;
   assert.equal(merged.length, 3);
   assert.ok(merged.every(t => t.month === '2026-12'));
+  assert.ok(merged.every(t => t.accountLabel === 'מקס של רוני'));
   assert.throws(() => scraperResultToImport('leumi', res));
 });
 

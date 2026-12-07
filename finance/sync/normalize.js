@@ -3,19 +3,21 @@
 
 const SOURCE = { mizrahi: 'mizrahi', isracard: 'isracard', max: 'max' };
 
-function scraperResultToImport(companyId, result) {
+function scraperResultToImport(companyId, result, label) {
   const source = SOURCE[companyId];
   if (!source) throw new Error('ספק לא נתמך: ' + companyId);
   const transactions = [];
   const balances = [];
+  const accountLabel = String(label || '').trim().slice(0, 40);
   for (const acc of (result && result.accounts) || []) {
     const account = String(acc.accountNumber || '').slice(-4);
-    if (typeof acc.balance === 'number') balances.push({ source, account, balance: acc.balance, date: (acc.balanceDate || new Date().toISOString()).slice(0, 10) });
+    if (typeof acc.balance === 'number') balances.push({ source, account, accountLabel, balance: acc.balance, date: (acc.balanceDate || new Date().toISOString()).slice(0, 10) });
     for (const t of acc.txns || []) {
       if (typeof t.chargedAmount !== 'number' || !t.chargedAmount) continue;
       transactions.push({
         source,
         account,
+        accountLabel,
         date: String(t.date || '').slice(0, 10),
         // bank rows: the money moves on the day itself; card rows: on the billing date
         processedDate: String((source === 'mizrahi' ? t.date : t.processedDate || t.date) || '').slice(0, 10),

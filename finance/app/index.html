@@ -133,7 +133,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;c
           <h3>קבועות מול משתנות</h3>
           <div class="split" id="split"></div>
           <div class="note" id="splitTxt"></div>
-          <h3 style="margin-top:18px">לפי מקור</h3>
+          <h3 style="margin-top:18px">לפי כרטיס וחשבון</h3>
           <div class="cats" id="bySource"></div>
         </div>
       </div>
@@ -334,8 +334,8 @@ function renderFlow() {
   const tot = Math.max(1, s.fixed + s.variable);
   $('#split').innerHTML = `<i style="width:${s.fixed / tot * 100}%;background:var(--dusk)"></i><i style="width:${s.variable / tot * 100}%;background:var(--rose)"></i>`;
   $('#splitTxt').textContent = `קבועות (הוראות קבע, משכנתא, ביטוחים, מנויים וחיובים שחוזרים כל חודש): ${ils(s.fixed)} · משתנות: ${ils(s.variable)}`;
-  const smax = Math.max(1, ...Object.values(s.bySource));
-  $('#bySource').innerHTML = Object.entries(s.bySource).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="cat"><span>${esc(L.SOURCE_LABEL[k] || k)}</span><span class="bar"><i style="width:${Math.max(0, v) / smax * 100}%"></i></span><span class="v num">${ils(v)}</span></div>`).join('');
+  const smax = Math.max(1, ...Object.values(s.byAccount));
+  $('#bySource').innerHTML = Object.entries(s.byAccount).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="cat"><span>${esc(k)}</span><span class="bar"><i style="width:${Math.max(0, v) / smax * 100}%"></i></span><span class="v num">${ils(v)}</span></div>`).join('');
 
   // insights
   const ins = L.flowInsights(S.txs, m, budgets, S.settings);
@@ -360,7 +360,7 @@ function renderTx(ins) {
   $('#txTable tbody').innerHTML = shown.map(t => `<tr class="${flagged.has(t.id) ? 'hl' : ''}">
     <td class="num">${dmy(t.date)}</td>
     <td>${esc(t.description)}${t.installments ? `<span class="tag">תשלום ${esc(t.installments)}</span>` : ''}${t.recurring ? '<span class="tag">קבוע</span>' : ''}${t.pending ? '<span class="tag">ממתין</span>' : ''}${t.originalCurrency && !/^(ILS|₪|ש"ח)$/i.test(t.originalCurrency) ? `<span class="tag">${esc(t.originalCurrency)}</span>` : ''}</td>
-    <td>${esc(L.SOURCE_LABEL[t.source] || t.source)}${t.account ? ` <span class="note">${esc(t.account)}</span>` : ''}</td>
+    <td>${esc(L.accountName(t))}</td>
     <td><select data-id="${esc(t.id)}" aria-label="קטגוריה">${catOptions(t.category)}</select></td>
     <td class="amt ${t.amount > 0 ? 'up' : ''}">${ils(t.amount)}</td></tr>`).join('');
   $('#txMore').textContent = list.length > shown.length ? `מוצגות ${shown.length} מתוך ${list.length}. אפשר לצמצם בעזרת החיפוש.` : '';
@@ -513,7 +513,7 @@ async function handleFiles(files) {
         if (j.kind === 'family-finance-backup') { if (j.settings) { S.settings = Object.assign(structuredClone(DEF_SETTINGS), j.settings); saveSettings(); } if (Array.isArray(j.snapshots)) S.snapshots = j.snapshots; }
         let line = `${f.name}: `;
         if (Array.isArray(j.transactions) && j.transactions.length) { const r = importTransactions(j.transactions); line += `נוספו ${r.added} תנועות, ${r.updated} עודכנו, ${r.skipped} כבר היו. `; }
-        if (Array.isArray(j.balances) && j.balances.length) { const keep = (S.settings.balances || []).filter(b => !j.balances.some(n => n.source === b.source && n.account === b.account)); S.settings.balances = keep.concat(j.balances.filter(b => typeof b.balance === 'number').map(b => ({ source: String(b.source), account: String(b.account || ''), balance: b.balance, date: L.parseDate(b.date) }))); saveSettings(); }
+        if (Array.isArray(j.balances) && j.balances.length) { const keep = (S.settings.balances || []).filter(b => !j.balances.some(n => n.source === b.source && n.account === b.account)); S.settings.balances = keep.concat(j.balances.filter(b => typeof b.balance === 'number').map(b => ({ source: String(b.source), account: String(b.account || ''), accountLabel: String(b.accountLabel || '').slice(0, 40), balance: b.balance, date: L.parseDate(b.date) }))); saveSettings(); }
         if (Array.isArray(j.assets) && j.assets.length) { importAssets(j.assets); line += `עודכנו ${j.assets.length} קופות.`; }
         out.push(line);
       } else {
@@ -540,19 +540,19 @@ async function handleFiles(files) {
 // ---------- demo data ----------
 function makeDemo() {
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const raw = []; const add = (m, d, amount, description, source = 'isracard', extra = {}) => { const t = L.normalizeTx(Object.assign({ source, date: `${m}-${pad(d)}`, amount: Math.round(amount), description }, extra)); if (t) raw.push(t); };
+  const raw = []; const add = (m, d, amount, description, source = 'isracard', extra = {}) => { const t = L.normalizeTx(Object.assign({ source, date: `${m}-${pad(d)}`, amount: Math.round(amount), description, accountLabel: { isracard: 'ישראכרט של שליו', max: 'מקס של שליו', mizrahi: 'עו"ש מזרחי משותף' }[source] }, extra)); if (t) raw.push(t); };
   for (let k = 5; k >= 0; k--) {
     const m = L.addMonths(THIS_MONTH, -k);
     add(m, 1, 9400, 'משכורת', 'mizrahi'); add(m, 1, 11200, 'משרד החינוך משכורת', 'mizrahi'); add(m, 20, 173, 'ביטוח לאומי קצבת ילדים', 'mizrahi');
     add(m, 2, -5900, 'משכנתא טפחות', 'mizrahi'); add(m, 3, -1000, 'הפקדה לקופת גמל להשקעה', 'mizrahi');
     add(m, 10, -4300, 'ישראכרט', 'mizrahi'); add(m, 2, -2100, 'מקס איט פיננסים', 'mizrahi');
     add(m, 5, -310, 'הו"ק הראל ביטוח בריאות', 'mizrahi'); add(m, 6, -96, 'ועד בית', 'mizrahi'); add(m, 15, -2100, 'מעון יום', 'mizrahi');
-    add(m, 4, -54.9, 'NETFLIX.COM', 'max'); add(m, 4, -29.9, 'SPOTIFY', 'max'); add(m, 7, -119, 'פרטנר תקשורת', 'max');
+    add(m, 4, -54.9, 'NETFLIX.COM', 'max', { accountLabel: 'מקס של רוני', account: '4417' }); add(m, 4, -29.9, 'SPOTIFY', 'max'); add(m, 7, -119, 'פרטנר תקשורת', 'max');
     add(m, 12, -380 - rnd() * 120, 'חברת החשמל', 'max'); add(m, 18, -470, 'ביטוח רכב ישיר', 'max');
     for (let i = 0; i < 8; i++) add(m, 2 + i * 3, -(260 + rnd() * 260), ['שופרסל דיל', 'רמי לוי', 'יוחננוף', 'ויקטורי'][i % 4]);
     for (let i = 0; i < 3; i++) add(m, 5 + i * 8, -(250 + rnd() * 80), ['פז', 'סונול', 'דלק'][i]);
     for (let i = 0; i < 4; i++) add(m, 3 + i * 7, -(70 + rnd() * 110), ['וולט', 'ארומה', 'תן ביס', 'פיצה האט'][i]);
-    add(m, 9, -(120 + rnd() * 140), 'סופר-פארם'); add(m, 22, -(90 + rnd() * 200), 'שילב');
+    add(m, 9, -(120 + rnd() * 140), 'סופר-פארם'); add(m, 22, -(90 + rnd() * 200), 'שילב', 'max', { accountLabel: 'מקס של רוני', account: '4417' });
     if (k === 0) { add(m, 8, -1890, 'מחסני חשמל', 'isracard', { installments: '1/10' }); add(m, 14, -342, 'רמי לוי'); add(m, 15, -342, 'רמי לוי'); add(m, 16, -260, 'וולט'); add(m, 19, -45, 'CLAUDE.AI SUBSCRIPTION', 'max'); add(m, 11, -38, 'עמלת פעולה בסניף', 'mizrahi'); add(m, 23, -980, 'ZARA', 'max', { originalCurrency: 'EUR', originalAmount: -250 }); }
   }
   const assets = [

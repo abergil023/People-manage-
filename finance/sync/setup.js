@@ -10,7 +10,7 @@ const VAULT = path.join(__dirname, 'credentials.enc');
 const PROVIDERS = [
   { id: 'mizrahi', name: 'מזרחי-טפחות', labels: ['עו"ש מזרחי משותף'], fields: [['username', 'שם משתמש'], ['password', 'סיסמה', true]] },
   { id: 'isracard', name: 'ישראכרט', labels: ['ישראכרט של שליו'], fields: [['id', 'תעודת זהות'], ['card6Digits', '6 הספרות האחרונות של הכרטיס'], ['password', 'סיסמה', true]] },
-  { id: 'max', name: 'מקס', labels: ['מקס של שליו', 'מקס של רוני'], fields: [['username', 'שם משתמש'], ['password', 'סיסמה', true]] },
+  { id: 'max', name: 'מקס', labels: ['מקס'], fields: [['username', 'שם משתמש'], ['password', 'סיסמה', true]] },
 ];
 
 async function main() {

@@ -171,3 +171,14 @@ test('per-card breakdown keeps two Max cards apart; label does not change the id
   assert.equal(a.id, b.id);
   assert.equal(L.accountName({ source: 'mizrahi', account: '99' }), 'מזרחי-טפחות');
 });
+
+test('one Max login with two cards: names by last 4 digits override the login label', () => {
+  const rows = [
+    { source: 'max', account: '1111', accountLabel: 'מקס שליו', date: '2026-11-03', amount: -100, description: 'שופרסל' },
+    { source: 'max', account: '2222', accountLabel: 'מקס שליו', date: '2026-11-04', amount: -40, description: 'שילב' },
+  ];
+  const names = { 'max|2222': 'מקס של רוני' };
+  const txs = prep(rows).map(t => Object.assign({}, t, { accountDisplay: L.accountName(t, names) }));
+  assert.deepEqual(L.monthSummary(txs, '2026-11').byAccount, { 'מקס שליו 1111': 100, 'מקס של רוני': 40 });
+  assert.equal(L.accountName({ source: 'mizrahi', account: '99', accountLabel: 'עו"ש משותף' }, names), 'עו"ש משותף');
+});

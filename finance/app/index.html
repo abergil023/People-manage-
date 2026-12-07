@@ -244,6 +244,13 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;c
   </div>
 
   <div class="panel">
+    <h3>שמות לכרטיסים</h3>
+    <p class="note">כשכמה כרטיסים נכנסים דרך אותו משתמש (למשל מקס של שליו ושל רוני), תנו לכל כרטיס שם לפי 4 הספרות האחרונות שלו.</p>
+    <form class="form" id="cf"></form>
+    <div class="row" style="margin-top:12px"><button class="pri" id="cSave">שמירת שמות</button></div>
+  </div>
+
+  <div class="panel">
     <h3>כללי סיווג שנלמדו</h3>
     <div id="rules" class="note"></div>
   </div>
@@ -270,13 +277,14 @@ const THIS_MONTH = TODAY.slice(0, 7);
 const mName = (ym, o = { month: 'long', year: 'numeric' }) => new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1).toLocaleDateString('he-IL', o);
 const dmy = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
 
-const DEF_SETTINGS = { people: { shalev: { name: 'שליו', age: 27 }, roni: { name: 'רוני', age: null } }, liquidSavings: null, minSavingsRate: 0.1, bigTx: 2500, budgets: {}, rules: [], balances: [] };
+const DEF_SETTINGS = { people: { shalev: { name: 'שליו', age: 27 }, roni: { name: 'רוני', age: null } }, liquidSavings: null, minSavingsRate: 0.1, bigTx: 2500, budgets: {}, rules: [], balances: [], cardNames: {} };
 const S = { raw: [], txs: [], settings: structuredClone(DEF_SETTINGS), assets: [], snapshots: [], month: THIS_MONTH, demo: null, db: null, canWrite: false, view: 'flow', loaded: false };
 
 // ---------- derived ----------
 function derive() {
   const src = S.demo ? S.demo.raw : S.raw;
-  S.txs = L.markRecurring(L.applyCategories(src, S.settings.rules));
+  const names = S.settings.cardNames || {};
+  S.txs = L.markRecurring(L.applyCategories(src, S.settings.rules)).map(t => Object.assign({}, t, { accountDisplay: L.accountName(t, names) }));
   const ms = L.months(S.txs);
   if (!ms.includes(S.month) && ms.length && S.month > ms[ms.length - 1]) S.month = ms.filter(m => m <= THIS_MONTH).pop() || ms[ms.length - 1];
 }
@@ -360,7 +368,7 @@ function renderTx(ins) {
   $('#txTable tbody').innerHTML = shown.map(t => `<tr class="${flagged.has(t.id) ? 'hl' : ''}">
     <td class="num">${dmy(t.date)}</td>
     <td>${esc(t.description)}${t.installments ? `<span class="tag">תשלום ${esc(t.installments)}</span>` : ''}${t.recurring ? '<span class="tag">קבוע</span>' : ''}${t.pending ? '<span class="tag">ממתין</span>' : ''}${t.originalCurrency && !/^(ILS|₪|ש"ח)$/i.test(t.originalCurrency) ? `<span class="tag">${esc(t.originalCurrency)}</span>` : ''}</td>
-    <td>${esc(L.accountName(t))}</td>
+    <td>${esc(t.accountDisplay)}</td>
     <td><select data-id="${esc(t.id)}" aria-label="קטגוריה">${catOptions(t.category)}</select></td>
     <td class="amt ${t.amount > 0 ? 'up' : ''}">${ils(t.amount)}</td></tr>`).join('');
   $('#txMore').textContent = list.length > shown.length ? `מוצגות ${shown.length} מתוך ${list.length}. אפשר לצמצם בעזרת החיפוש.` : '';
@@ -435,6 +443,9 @@ function renderData() {
   f.ageS.value = st.people.shalev.age || ''; f.ageR.value = st.people.roni.age || '';
   f.liquidSavings.value = st.liquidSavings ?? ''; f.minSavingsRate.value = Math.round((st.minSavingsRate ?? 0.1) * 100); f.bigTx.value = st.bigTx ?? 2500;
   $('#bf').innerHTML = L.CATEGORIES.filter(c => ['fixed', 'variable'].includes(c.kind)).map(c => `<label>${esc(c.label)}<input type="number" min="0" step="50" name="${c.id}" value="${st.budgets[c.id] ?? ''}"></label>`).join('');
+  const cards = new Map();
+  for (const t of (S.demo ? S.demo.raw : S.raw)) if (t.source !== 'mizrahi' && t.account && !cards.has(L.cardKey(t))) cards.set(L.cardKey(t), t);
+  $('#cf').innerHTML = cards.size ? [...cards.entries()].map(([k, t]) => `<label>${esc((L.SOURCE_LABEL[t.source] || t.source) + ' ' + t.account)}${t.accountLabel ? ` (${esc(t.accountLabel)})` : ''}<input data-card="${esc(k)}" value="${esc((st.cardNames || {})[k] || '')}" maxlength="40" placeholder="למשל: מקס של רוני"></label>`).join('') : '<p class="note">הכרטיסים יופיעו כאן אחרי הייבוא הראשון.</p>';
   $('#rules').innerHTML = (st.rules || []).length ? st.rules.map((r, i) => `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0"><span>"${esc(r.k)}" ← ${esc(L.CAT[r.c]?.label || r.c)}</span><button data-rule="${i}">מחיקה</button></div>`).join('') : 'עוד אין. כל תיקון קטגוריה במסך התזרים נשמר כאן ומיושם על התנועות הבאות.';
 }
 
@@ -610,6 +621,11 @@ $('#sf').onsubmit = e => {
   st.liquidSavings = f.liquidSavings.value === '' ? null : +f.liquidSavings.value;
   st.minSavingsRate = (+f.minSavingsRate.value || 10) / 100; st.bigTx = +f.bigTx.value || 2500;
   saveSettings(); render();
+};
+$('#cSave').onclick = () => {
+  if (S.demo) { flash('במצב דוגמה לא שומרים.'); return; }
+  const n = {}; for (const i of $('#cf').querySelectorAll('input[data-card]')) { const v = i.value.trim().slice(0, 40); if (v) n[i.dataset.card] = v; }
+  S.settings.cardNames = n; saveSettings(); derive(); render(); msg('#impMsg', 'שמות הכרטיסים נשמרו.');
 };
 $('#rules').addEventListener('click', e => { const b = e.target.closest('[data-rule]'); if (!b) return; S.settings.rules.splice(+b.dataset.rule, 1); saveSettings(); derive(); render(); });
 

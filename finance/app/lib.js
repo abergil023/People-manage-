@@ -343,7 +343,7 @@
       if (kind === 'saving') { saving += v; continue; }
       expense += v;
       bySource[t.source] = (bySource[t.source] || 0) + v;
-      const acc = accountName(t);
+      const acc = t.accountDisplay || accountName(t);
       byAccount[acc] = (byAccount[acc] || 0) + v;
       if (kind === 'fixed' || t.recurring) fixed += v; else variable += v;
     }
@@ -356,10 +356,15 @@
   }
 
   // display name of the card / account a row came from: the label chosen in setup, else source + last 4 digits
-  function accountName(t) {
-    if (t.accountLabel) return t.accountLabel;
-    const base = SOURCE_LABEL[t.source] || t.source;
-    return t.account && !BANK_SOURCES.has(t.source) ? `${base} ${t.account}` : base;
+  // One login can hold several cards (e.g. Max shows Shalev's and Roni's), so a card is named by
+  // source + last 4 digits: the name given in settings, else the login's label with the digits.
+  const cardKey = t => t.source + '|' + (t.account || '');
+  function accountName(t, names) {
+    const named = names && names[cardKey(t)];
+    if (named) return named;
+    const isCard = !BANK_SOURCES.has(t.source) && t.account;
+    const base = t.accountLabel || SOURCE_LABEL[t.source] || t.source;
+    return isCard ? `${base} ${t.account}` : base;
   }
 
   function months(txs) { return [...new Set(txs.map(t => t.month))].filter(Boolean).sort(); }
@@ -555,7 +560,7 @@
     norm, hash, txId, merchantKey, parseDate, parseAmount, monthOf, addMonths,
     categorize, applyCategories, ruleFromFix, normalizeTx, mergeTransactions,
     rowsToTransactions, rowsToAssets, assetType,
-    monthSummary, months, accountName, markRecurring, flowInsights, assetInsights, ils,
+    monthSummary, months, accountName, cardKey, markRecurring, flowInsights, assetInsights, ils,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
   else root.FinLib = L;

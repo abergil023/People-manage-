@@ -52,6 +52,7 @@ async function main() {
       failures.push(acc.label);
       console.log('נכשל: ' + e.message);
       if (/CHANGE_PASSWORD/.test(e.message)) console.log('  האתר מבקש להחליף סיסמה. החליפו אותה באתר, ואז הריצו: npm run setup');
+      if (/Could not find Chrome/i.test(e.message)) { console.log('  חסר הדפדפן שהסקריפט משתמש בו. הריצו פעם אחת בחלון cmd בתיקייה הזו: npx puppeteer browsers install chrome'); break; }
       if (/TIMEOUT|TWO_FACTOR|OTP/i.test(e.message)) console.log('  נסו שוב עם חלון גלוי, כדי להקליד קוד SMS: npm run sync -- --show');
     }
   }

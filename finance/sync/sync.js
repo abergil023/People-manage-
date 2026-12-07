@@ -6,6 +6,7 @@ const path = require('node:path');
 const { ask } = require('./prompt');
 const { readVault } = require('./crypto');
 const { scraperResultToImport, buildImportFile } = require('./normalize');
+const { findChrome } = require('./browser');
 
 const VAULT = path.join(__dirname, 'credentials.enc');
 const STATE = path.join(__dirname, 'out', 'state.json');
@@ -24,13 +25,17 @@ async function main() {
   const state = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, 'utf8')) : {};
   const months = +arg('months', 6);
   const show = !!arg('show', false);
+  const full = !!arg('full', false);
+  const chrome = findChrome();
+  if (chrome) console.log('דפדפן: ' + chrome);
+  if (full) console.log('מושך מחדש את כל התקופה (' + months + ' חודשים).');
 
   const parts = [];
   const failures = [];
   for (const acc of vault.accounts) {
     const key = acc.provider + ':' + acc.label;
     // overlap the last sync by 10 days so late-posted rows are caught; the app drops duplicates
-    const start = state[key] ? new Date(Date.parse(state[key]) - 10 * 864e5) : new Date(new Date().setMonth(new Date().getMonth() - months));
+    const start = state[key] && !full ? new Date(Date.parse(state[key]) - 10 * 864e5) : new Date(new Date().setMonth(new Date().getMonth() - months));
     process.stdout.write(`• ${acc.label}: מושך מ־${start.toLocaleDateString('he-IL')}... `);
     const scraper = createScraper({
       companyId: acc.provider,
@@ -40,6 +45,7 @@ async function main() {
       futureMonthsToScrape: 1,
       defaultTimeout: 60000,
       verbose: false,
+      ...(chrome ? { executablePath: chrome } : {}),
     });
     try {
       const res = await scraper.scrape(acc.credentials);
@@ -52,13 +58,14 @@ async function main() {
       failures.push(acc.label);
       console.log('נכשל: ' + e.message);
       if (/CHANGE_PASSWORD/.test(e.message)) console.log('  האתר מבקש להחליף סיסמה. החליפו אותה באתר, ואז הריצו: npm run setup');
-      if (/Could not find Chrome/i.test(e.message)) { console.log('  חסר הדפדפן שהסקריפט משתמש בו. הריצו פעם אחת בחלון cmd בתיקייה הזו: npx puppeteer browsers install chrome'); break; }
+      if (/Could not find Chrome|Failed to launch/i.test(e.message)) { console.log('  לא נמצא דפדפן. התקינו Google Chrome רגיל מ־google.com/chrome והריצו שוב.'); break; }
       if (/TIMEOUT|TWO_FACTOR|OTP/i.test(e.message)) console.log('  נסו שוב עם חלון גלוי, כדי להקליד קוד SMS: npm run sync -- --show');
     }
   }
 
   if (!parts.length) { console.error('\nלא נמשכו נתונים.'); process.exit(1); }
-  const file = path.join(OUT, `finance-${new Date().toISOString().slice(0, 10)}.json`);
+  const d = new Date(), p2 = n => String(n).padStart(2, '0');
+  const file = path.join(OUT, `finance-${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}.json`);
   fs.writeFileSync(file, JSON.stringify(buildImportFile(parts)), { mode: 0o600 });
   fs.writeFileSync(STATE, JSON.stringify(state, null, 2));
   console.log(`\nנשמר: ${file}`);

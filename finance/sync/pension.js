@@ -7,6 +7,7 @@ const { ask } = require('./prompt');
 const { xmlToAssets, tagNames } = require('./parsers/mislaka');
 const { buildImportFile } = require('./normalize');
 const L = require('../app/lib.js');
+const { findChrome } = require('./browser');
 
 const OUT = path.join(__dirname, 'out');
 const DL = path.join(OUT, 'pension-downloads');
@@ -72,7 +73,8 @@ async function assisted() {
   fs.mkdirSync(DL, { recursive: true });
   const seen = new Set(fs.readdirSync(DL));
 
-  const browser = await puppeteer.launch({ headless: false, defaultViewport: null, userDataDir: path.join(OUT, 'browser-profile') });
+  const chrome = findChrome();
+  const browser = await puppeteer.launch({ headless: false, defaultViewport: null, userDataDir: path.join(OUT, 'browser-profile'), ...(chrome ? { executablePath: chrome } : {}) });
   const pages = await browser.pages();
   for (let i = 0; i < sites.length; i++) {
     const page = i === 0 && pages[0] ? pages[0] : await browser.newPage();

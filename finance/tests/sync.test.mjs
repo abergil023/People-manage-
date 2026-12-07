@@ -66,3 +66,14 @@ test('mislaka XML best-effort parse', () => {
   assert.equal(assets[1].type, 'hishtalmut');
   assert.match(xmlToAssets('<x/>', 'roni').error, /לא זוהו/);
 });
+
+test('findChrome: user setting first, then installed Chrome, then Edge', () => {
+  const { findChrome } = require('../sync/browser.js');
+  const env = { ProgramFiles: 'C:\\Program Files', 'ProgramFiles(x86)': 'C:\\Program Files (x86)', LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' };
+  const has = list => p => list.includes(p);
+  assert.equal(findChrome(Object.assign({ PUPPETEER_EXECUTABLE_PATH: 'X:\\c.exe' }, env), has([])), 'X:\\c.exe');
+  assert.equal(findChrome(env, has(['C:\\Users\\u\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe'])), 'C:\\Users\\u\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe');
+  assert.equal(findChrome(env, has(['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'])), 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe');
+  assert.equal(findChrome(env, has(['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'])), 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe');
+  assert.equal(findChrome(env, has([])), undefined);
+});
